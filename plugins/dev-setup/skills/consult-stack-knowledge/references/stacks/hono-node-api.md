@@ -76,7 +76,7 @@ my-api/
 | scripts                | `dev` `node --env-file=.env --import=tsx --watch src/server.ts` piped as Pino says; `build` `tsc -p tsconfig.app.json`; `start` `node dist/server.js`; `typecheck` `tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json`; `lint` `eslint .`; `test` `vitest run --project unit`; `test:integration` `vitest run --project db --project api`; `format`, `format:check`; `db:generate`, `db:migrate` as the Drizzle doc says; `compose:up`, `compose:down` |
 | dependencies           | `hono`, `@hono/node-server`, `zod`, and the Pino, Drizzle and Postgres docs' runtime packages                                                                                                                                                                                                                                                                                                                                                                       |
 | devDependencies        | the Pino, Drizzle and Drizzle + Postgres dev packages; `tsx`, `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-config-prettier`, `globals`, `prettier`, `@types/node@24`, `vitest@5`, and the pinned `typescript`                                                                                                                                                                                                                                               |
-| configs                | the tsconfigs, `eslint.config.js` and `vitest.config.ts` under Reference code; `drizzle.config.ts` from Drizzle + Postgres. ESLint turns `@typescript-eslint/require-await` off for `*.controller.ts`, because every handler is `async` for one shape                                                                                                                                                                                                               |
+| configs                | the tsconfigs, `eslint.config.js` and `vitest.config.ts` under Reference code; `drizzle.config.ts` from Drizzle + Postgres. ESLint turns `@typescript-eslint/require-await` off for `*.controller.ts`, because every handler is `async` for one shape, and refuses a private function or class beside a file's exports in `src/`, outside `server.ts` and the helpers                                                                                               |
 | `.env.example`         | `DB_PASSWORD`, `DB_PORT=5432`, `DATABASE_URL` (`…@localhost:5432/app`), `PORT=3000`, a commented `LOG_LEVEL`                                                                                                                                                                                                                                                                                                                                                        |
 | `docker-compose.yml`   | one top-level `services:` holding Postgres + Docker Compose's `db` service (data at `./db/data`) and Node + Docker Compose's `migrate` and `api` services, in that order                                                                                                                                                                                                                                                                                            |
 | `.gitignore`           | `node_modules/`, `dist/`, `.env`, `*.log`, `*.tsbuildinfo`, `.DS_Store`, and `db/data/` under a comment                                                                                                                                                                                                                                                                                                                                                             |
@@ -211,6 +211,22 @@ export default defineConfig([
     rules: { '@typescript-eslint/require-await': 'off' }
   },
   {
+    // A file is one unit: a step of it is written where it is used, and a concern of its own gets a file of its own.
+    // The helpers hold several functions by design, and server.ts is the script that starts everything.
+    files: ['src/**/*.ts'],
+    ignores: ['src/server.ts', '**/*.helper.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Program > FunctionDeclaration, Program > ClassDeclaration, Program > VariableDeclaration > VariableDeclarator > :matches(ArrowFunctionExpression, FunctionExpression)',
+          message: 'No private function or class beside the exports: write it where it is used, or give it a file of its own.'
+        }
+      ]
+    }
+  },
+  {
     // A describe holds every case for one module
     files: ['tests/**/*.ts'],
     rules: { 'max-lines-per-function': 'off', 'max-nested-callbacks': 'off', 'max-statements': 'off' }
@@ -293,15 +309,15 @@ The tests are written from these tables; the utilities and the code under test a
 day in 2026; `seedEntities(db, rows)` inserting directly so tests control timestamps; `seedCanonical(db)`: `alpha` to
 `echo` on consecutive days, `charlie` with a `null` description).
 
-| Tier | Files                                                                   | Covers                                                                                                                                                             |
-| ---- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| unit | `unit/helpers/dao.helper.test.ts`                                       | every operator and kind through the SQL `PgDialect` renders, escaped LIKE patterns, empty `in`, nested `and`/`or`/`not`, the sort tie-breaker, `toPaginatedResult` |
-| unit | `unit/helpers/list-input.helper.test.ts`, `query-parser.helper.test.ts` | the builders' accepts and rejects against an ad-hoc config and their limits; first-value-wins, empty values dropped                                                |
-| unit | `unit/db/schemas/entity.schema.test.ts`                                 | the entity's own wiring: its columns, date coercion, its sort allowlist                                                                                            |
-| unit | `unit/controllers/*.test.ts`                                            | list decoding and every 400, 404 mapping, 201/204, an unexpected error forwarded; health `ok` and 503 with `cause`                                                 |
-| unit | `unit/middlewares/error.middleware.test.ts`                             | an `HTTPException` shown at `warn`, anything else a 500 at `error`                                                                                                 |
-| DAO  | `db/entity.dao.test.ts`                                                 | every method's happy path and edges; `list` pagination, sort, each filter kind, combinations, hostile input as data                                                |
-| API  | `api/entity.api.test.ts`                                                | a real query string from seeded rows with the right totals, the CRUD round trip, malformed JSON 400, over 100 kB 413, unmatched path 404                           |
+| Tier | Files                                                                   | Covers                                                                                                                                                                 |
+| ---- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| unit | `unit/helpers/dao.helper.test.ts`                                       | every operator and kind through the SQL `PgDialect` renders, escaped LIKE patterns, empty `in`, nested `and`/`or`/`not`, the sort tie-breaker, `toPaginatedResult`     |
+| unit | `unit/helpers/list-input.helper.test.ts`, `query-parser.helper.test.ts` | the builders' accepts and rejects against an ad-hoc config and their limits; first-value-wins, empty values dropped; a query value as a number, a missing one left out |
+| unit | `unit/db/schemas/entity.schema.test.ts`                                 | the entity's own wiring: its columns, date coercion, its sort allowlist                                                                                                |
+| unit | `unit/controllers/*.test.ts`                                            | list decoding and every 400, 404 mapping, 201/204, an unexpected error forwarded; health `ok` and 503 with `cause`                                                     |
+| unit | `unit/middlewares/error.middleware.test.ts`                             | an `HTTPException` shown at `warn`, anything else a 500 at `error`                                                                                                     |
+| DAO  | `db/entity.dao.test.ts`                                                 | every method's happy path and edges; `list` pagination, sort, each filter kind, combinations, hostile input as data                                                    |
+| API  | `api/entity.api.test.ts`                                                | a real query string from seeded rows with the right totals, the CRUD round trip, malformed JSON 400, over 100 kB 413, unmatched path 404                               |
 
 ## Conventions
 
@@ -316,6 +332,12 @@ day in 2026; `seedEntities(db, rows)` inserting directly so tests control timest
 | `src/db/`          | the client, the schema registry, one schema file per resource                      |
 | `tests/`           | `unit/` mirrors `src/`; `db/` per DAO; `api/` per resource; `utils/`               |
 | `db/`              | `scripts/init.sql`, the bind-mounted data, and the generated `migrations/`         |
+
+### Lint
+
+- **No private function or class beside a file's exports in `src/`** (`no-restricted-syntax`): a step is written where it is
+  used, and a concern of its own gets a file of its own, a helper, a middleware or a model. The helpers hold several
+  functions by design, and `server.ts` is the script that starts everything, so both are exempt.
 
 ### Commands
 

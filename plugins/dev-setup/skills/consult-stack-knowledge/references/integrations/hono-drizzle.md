@@ -155,7 +155,7 @@ import {
   listEntityInputSchema,
   updateEntityInputSchema
 } from '../db/schemas/entity.schema.js';
-import { normalizeQuery } from '../helpers/query-parser.helper.js';
+import { normalizeQuery, toNumber } from '../helpers/query-parser.helper.js';
 import type { AppEnv } from '../models/app-context.model.js';
 import { NotFoundError } from '../models/error.model.js';
 
@@ -183,8 +183,8 @@ export async function listEntities(c: Context<AppEnv>): Promise<Response> {
   const parsed = listEntityInputSchema.safeParse({
     filter,
     sort,
-    page: query.page === undefined ? undefined : Number(query.page),
-    pageSize: query.pageSize === undefined ? undefined : Number(query.pageSize)
+    page: toNumber(query.page),
+    pageSize: toNumber(query.pageSize)
   });
   if (!parsed.success) {
     throw new HTTPException(400, { message: 'Invalid query', cause: z.flattenError(parsed.error) });
@@ -206,7 +206,12 @@ export async function getEntity(c: Context<AppEnv>): Promise<Response> {
 }
 
 export async function createEntity(c: Context<AppEnv>): Promise<Response> {
-  const body = await readJson(c);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch (error) {
+    throw new HTTPException(400, { message: 'Malformed JSON body', cause: error });
+  }
   const parsed = createEntityInputSchema.safeParse(body);
   if (!parsed.success) {
     throw new HTTPException(400, { message: 'Invalid body', cause: z.flattenError(parsed.error) });
@@ -215,7 +220,12 @@ export async function createEntity(c: Context<AppEnv>): Promise<Response> {
 }
 
 export async function updateEntity(c: Context<AppEnv>): Promise<Response> {
-  const body = await readJson(c);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch (error) {
+    throw new HTTPException(400, { message: 'Malformed JSON body', cause: error });
+  }
   const parsed = updateEntityInputSchema.safeParse({ ...(typeof body === 'object' ? body : {}), id: c.req.param('id') });
   if (!parsed.success) {
     const idIssue = parsed.error.issues.some((issue) => issue.path[0] === 'id');
@@ -224,7 +234,7 @@ export async function updateEntity(c: Context<AppEnv>): Promise<Response> {
   try {
     return c.json(await c.var.context.entityDao.update(parsed.data));
   } catch (error) {
-    throw mapNotFound(error);
+    throw error instanceof NotFoundError ? new HTTPException(404, { message: error.message, cause: error }) : error;
   }
 }
 
@@ -236,21 +246,9 @@ export async function deleteEntity(c: Context<AppEnv>): Promise<Response> {
   try {
     await c.var.context.entityDao.delete(params.data);
   } catch (error) {
-    throw mapNotFound(error);
+    throw error instanceof NotFoundError ? new HTTPException(404, { message: error.message, cause: error }) : error;
   }
   return c.body(null, 204);
-}
-
-async function readJson(c: Context<AppEnv>): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch (error) {
-    throw new HTTPException(400, { message: 'Malformed JSON body', cause: error });
-  }
-}
-
-function mapNotFound(error: unknown): unknown {
-  return error instanceof NotFoundError ? new HTTPException(404, { message: error.message, cause: error }) : error;
 }
 ```
 

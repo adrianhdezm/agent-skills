@@ -50,17 +50,17 @@ my-worker/
 
 ## Required values
 
-| What              | Value                                                                                                                                                                                                                                                                                                                              |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ports             | 5173 (`pnpm dev`, Vite), 4173 (`vite preview`, the smoke test)                                                                                                                                                                                                                                                                     |
-| scripts           | `dev` `vite dev`; `build` `vite build`; `preview` as Cloudflare Workers + Vite says; `cf:deploy`, `cf-typegen` as the Cloudflare Workers doc says; `typecheck` `wrangler types && tsc -b`; `lint` `eslint .`; `test` `vitest run`; `format`, `format:check`                                                                        |
-| `allowBuilds`     | `esbuild`, `workerd`                                                                                                                                                                                                                                                                                                               |
-| dependencies      | `hono`                                                                                                                                                                                                                                                                                                                             |
-| devDependencies   | `@types/node@24`, `wrangler`, `vite`, `@cloudflare/vite-plugin`, `vitest@5`, `@cloudflare/vitest-plugin`, `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-config-prettier`, `prettier`, the pinned `typescript`                                                                                                               |
-| `wrangler.jsonc`  | `main: "./src/app.ts"`                                                                                                                                                                                                                                                                                                             |
-| configs           | the tsconfigs, `eslint.config.js`, `vite.config.ts` and `vitest.config.ts` under Reference code: one project per runtime (the Worker, the Vite configs on Node, the tests with the test runtime's types); ESLint bans `cloudflare:test` in tests, and needs no `globals` package, since the runtime's globals come from TypeScript |
-| `.prettierignore` | `worker-configuration.d.ts`, `pnpm-lock.yaml`                                                                                                                                                                                                                                                                                      |
-| `.gitignore`      | `node_modules/`, `dist/`, `.wrangler/`, `.env`, `*.tsbuildinfo`, `.DS_Store`                                                                                                                                                                                                                                                       |
+| What              | Value                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ports             | 5173 (`pnpm dev`, Vite), 4173 (`vite preview`, the smoke test)                                                                                                                                                                                                                                                                                                                                            |
+| scripts           | `dev` `vite dev`; `build` `vite build`; `preview` as Cloudflare Workers + Vite says; `cf:deploy`, `cf-typegen` as the Cloudflare Workers doc says; `typecheck` `wrangler types && tsc -b`; `lint` `eslint .`; `test` `vitest run`; `format`, `format:check`                                                                                                                                               |
+| `allowBuilds`     | `esbuild`, `workerd`                                                                                                                                                                                                                                                                                                                                                                                      |
+| dependencies      | `hono`                                                                                                                                                                                                                                                                                                                                                                                                    |
+| devDependencies   | `@types/node@24`, `wrangler`, `vite`, `@cloudflare/vite-plugin`, `vitest@5`, `@cloudflare/vitest-plugin`, `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-config-prettier`, `prettier`, the pinned `typescript`                                                                                                                                                                                      |
+| `wrangler.jsonc`  | `main: "./src/app.ts"`                                                                                                                                                                                                                                                                                                                                                                                    |
+| configs           | the tsconfigs, `eslint.config.js`, `vite.config.ts` and `vitest.config.ts` under Reference code: one project per runtime (the Worker, the Vite configs on Node, the tests with the test runtime's types); ESLint bans `cloudflare:test` in tests, refuses a private function or class beside a file's exports in `src/`, and needs no `globals` package, since the runtime's globals come from TypeScript |
+| `.prettierignore` | `worker-configuration.d.ts`, `pnpm-lock.yaml`                                                                                                                                                                                                                                                                                                                                                             |
+| `.gitignore`      | `node_modules/`, `dist/`, `.wrangler/`, `.env`, `*.tsbuildinfo`, `.DS_Store`                                                                                                                                                                                                                                                                                                                              |
 
 ## Reference code
 
@@ -206,6 +206,22 @@ export default defineConfig([
     }
   },
   {
+    // A file is one unit: a step of it is written where it is used, and a concern of its own gets a file of its own.
+    // A helper holds several functions by design.
+    files: ['src/**/*.ts'],
+    ignores: ['**/*.helper.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Program > FunctionDeclaration, Program > ClassDeclaration, Program > VariableDeclaration > VariableDeclarator > :matches(ArrowFunctionExpression, FunctionExpression)',
+          message: 'No private function or class beside the exports: write it where it is used, or give it a file of its own.'
+        }
+      ]
+    }
+  },
+  {
     // A describe holds every case for one module, so the size guardrails do not apply to tests.
     files: ['tests/**/*.ts'],
     rules: {
@@ -274,6 +290,11 @@ the same shape.
 | `src/app.ts`                | the Hono app, the default export; routes grow there or in modules it imports |
 | `tests/`                    | one test file per module in `src/`, same name                                |
 | `worker-configuration.d.ts` | generated by `wrangler types`, committed                                     |
+
+### Lint
+
+- **No private function or class beside a file's exports in `src/`** (`no-restricted-syntax`): a step is written where it is
+  used, and a concern of its own gets a file of its own. A `*.helper.ts` holds several functions by design.
 
 ### Commands
 

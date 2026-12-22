@@ -18,7 +18,10 @@ own rules; this is the habit behind them.
 - **Exports are named**, so every import says what it takes and a rename is found everywhere. A default export only where
   a tool requires one (a file a tool loads by convention; each technology doc names its own).
 - **Units stay small**, so each can be read, tested and replaced on its own. A function does one thing and a file holds
-  one concern; when a size limit fires, the unit is split, never the limit raised.
+  one concern. When a size limit fires, the question is what the unit is, not how to get under the limit: what leaves it
+  is a concern with a name and a file of its own, and what is only a step of it stays, written where it is used. A piece
+  moved aside in the same file hides the size without removing it, and gives the reader a second place to look. A limit
+  that does not fit a kind of file is changed for that kind, with its reason.
 - **Every suppression carries its reason**, so the next reader can tell whether the exception still applies: a disabled
   rule, an ignored check or an exception to a convention says why it does not fit there, next to where it applies, and
   as narrowly as possible.
@@ -37,7 +40,8 @@ own rules; this is the habit behind them.
   restate the code.
 - **Named exports only**, except where a tool requires a default export (a file a tool loads by convention, as its
   technology doc says).
-- **Split a function or file when a size limit fires**; never raise the limit.
+- **A size limit that fires is answered with a concern that gets a file of its own**, never with a piece moved aside in
+  the same file. A limit that does not fit a kind of file is changed for that kind, with the reason.
 - **Every suppression says why**, next to where it applies, as narrowly as possible.
 - **Handle absence; never assert it away.**
 - **Narrow with checks instead of casting**; tests may assert.

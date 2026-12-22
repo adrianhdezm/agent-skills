@@ -116,46 +116,52 @@ import { z } from 'zod';
 
 const MAX_IN_VALUES = 100;
 
-function equatable<T extends z.ZodType>(value: T) {
-  return {
-    eq: value.optional(),
-    ne: value.optional()
-  };
-}
-
-function oneOf<T extends z.ZodType>(value: T) {
-  return z.array(value).max(MAX_IN_VALUES).optional();
-}
-
-function comparable<T extends z.ZodType>(value: T) {
-  return {
-    ...equatable(value),
-    lt: value.optional(),
-    le: value.optional(),
-    gt: value.optional(),
-    ge: value.optional(),
-    between: z.tuple([value, value]).optional(),
-    in: oneOf(value)
-  };
-}
-
 export const idFilterInputSchema = z.strictObject({
-  ...equatable(z.uuid()),
-  in: oneOf(z.uuid())
+  eq: z.uuid().optional(),
+  ne: z.uuid().optional(),
+  in: z.array(z.uuid()).max(MAX_IN_VALUES).optional()
 });
 
 export const stringFilterInputSchema = z.strictObject({
-  ...comparable(z.string()),
+  eq: z.string().optional(),
+  ne: z.string().optional(),
+  lt: z.string().optional(),
+  le: z.string().optional(),
+  gt: z.string().optional(),
+  ge: z.string().optional(),
+  between: z.tuple([z.string(), z.string()]).optional(),
+  in: z.array(z.string()).max(MAX_IN_VALUES).optional(),
   contains: z.string().optional(),
   notContains: z.string().optional(),
   beginsWith: z.string().optional()
 });
 
-export const numberFilterInputSchema = z.strictObject(comparable(z.number()));
+export const numberFilterInputSchema = z.strictObject({
+  eq: z.number().optional(),
+  ne: z.number().optional(),
+  lt: z.number().optional(),
+  le: z.number().optional(),
+  gt: z.number().optional(),
+  ge: z.number().optional(),
+  between: z.tuple([z.number(), z.number()]).optional(),
+  in: z.array(z.number()).max(MAX_IN_VALUES).optional()
+});
 
-export const dateFilterInputSchema = z.strictObject(comparable(z.coerce.date()));
+export const dateFilterInputSchema = z.strictObject({
+  eq: z.coerce.date().optional(),
+  ne: z.coerce.date().optional(),
+  lt: z.coerce.date().optional(),
+  le: z.coerce.date().optional(),
+  gt: z.coerce.date().optional(),
+  ge: z.coerce.date().optional(),
+  between: z.tuple([z.coerce.date(), z.coerce.date()]).optional(),
+  in: z.array(z.coerce.date()).max(MAX_IN_VALUES).optional()
+});
 
-export const booleanFilterInputSchema = z.strictObject(equatable(z.boolean()));
+export const booleanFilterInputSchema = z.strictObject({
+  eq: z.boolean().optional(),
+  ne: z.boolean().optional()
+});
 
 export type ScalarFilterInputSchema =
   | typeof idFilterInputSchema
@@ -279,6 +285,11 @@ export function normalizeQuery(params: unknown): Record<string, unknown> {
   }
   return normalized;
 }
+
+/** Query values are strings; `NaN` is left for the schema to reject. */
+export function toNumber(value: unknown): number | undefined {
+  return value === undefined ? undefined : Number(value);
+}
 ```
 
 The resource schema file has no comments, and keeps this order: the table; the schemas (select, id, create,
@@ -307,7 +318,7 @@ export const schema = { entity };
 | vocabulary   | `models/list-input.model.ts`      | the scalar filter inputs, `sortDirectionSchema`, the derived types                              |
 | builders     | `helpers/list-input.helper.ts`    | `createFilterInputSchema`, `createSortInputSchema`, `createListInputSchema`, page limits        |
 | translation  | `helpers/dao.helper.ts`           | `filterToSql`, `sortToSql`, `toPaginatedResult`, `escapeLike` (the engine's integration's code) |
-| HTTP parsing | `helpers/query-parser.helper.ts`  | `normalizeQuery`                                                                                |
+| HTTP parsing | `helpers/query-parser.helper.ts`  | `normalizeQuery`, `toNumber`                                                                    |
 | resource     | `db/schemas/<resource>.schema.ts` | the table, every input schema and type of one resource, its default sort                        |
 | registry     | `db/schema.ts`                    | `export const schema = { entity, … }`                                                           |
 | DAO          | `daos/<resource>.dao.ts`          | one class `implements Dao<…>`; queries only                                                     |

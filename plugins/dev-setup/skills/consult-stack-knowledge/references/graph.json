@@ -1255,7 +1255,7 @@
           "source": "Where it lives"
         },
         {
-          "holds": "`normalizeQuery`, the one HTTP-aware helper of the data layer",
+          "holds": "`normalizeQuery` and `toNumber`, the one HTTP-aware helper of the data layer",
           "source": "Where it lives"
         },
         {

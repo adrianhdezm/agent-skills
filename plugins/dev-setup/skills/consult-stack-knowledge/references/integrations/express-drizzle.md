@@ -35,15 +35,15 @@ request ─► controller ─► req.app.locals.context.<resource>Dao ─► Dri
 
 ## Where it lives
 
-| File                                 | Holds                                                                      |
-| ------------------------------------ | -------------------------------------------------------------------------- |
-| `src/server.ts`                      | the database client, every DAO, the `AppContext`, shutdown                 |
-| `src/models/app-context.model.ts`    | `AppContext { db: DbClient; <resource>Dao: <Resource>Dao }`                |
-| `src/express.d.ts`                   | `Express.Locals { context: AppContext }`                                   |
-| `src/controllers/*.controller.ts`    | list decoding, `safeParse` against the resource's schemas, the 404 mapping |
-| `src/helpers/query-parser.helper.ts` | `normalizeQuery`, the one HTTP-aware helper of the data layer              |
-| `tests/utils/http-mocks.ts`          | `createStubContext()`: a `vi.fn()` per DAO method                          |
-| `tests/api/`                         | the real app on the real DAOs and the engine's throwaway database          |
+| File                                 | Holds                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| `src/server.ts`                      | the database client, every DAO, the `AppContext`, shutdown                   |
+| `src/models/app-context.model.ts`    | `AppContext { db: DbClient; <resource>Dao: <Resource>Dao }`                  |
+| `src/express.d.ts`                   | `Express.Locals { context: AppContext }`                                     |
+| `src/controllers/*.controller.ts`    | list decoding, `safeParse` against the resource's schemas, the 404 mapping   |
+| `src/helpers/query-parser.helper.ts` | `normalizeQuery` and `toNumber`, the one HTTP-aware helper of the data layer |
+| `tests/utils/http-mocks.ts`          | `createStubContext()`: a `vi.fn()` per DAO method                            |
+| `tests/api/`                         | the real app on the real DAOs and the engine's throwaway database            |
 
 ## Reference code
 
@@ -135,15 +135,10 @@ import {
   listEntityInputSchema,
   updateEntityInputSchema
 } from '../db/schemas/entity.schema.js';
-import { normalizeQuery } from '../helpers/query-parser.helper.js';
+import { normalizeQuery, toNumber } from '../helpers/query-parser.helper.js';
 import { NotFoundError } from '../models/error.model.js';
 
 const LIST_QUERY_PARAMS: ReadonlySet<string> = new Set(['filter', 'sortField', 'sortDirection', 'page', 'pageSize']);
-
-// Query values are strings; NaN is left for the schema to reject
-function toNumber(value: unknown): number | undefined {
-  return value === undefined ? undefined : Number(value);
-}
 
 export async function listEntities(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
