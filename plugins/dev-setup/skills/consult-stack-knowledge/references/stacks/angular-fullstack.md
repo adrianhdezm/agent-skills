@@ -104,7 +104,7 @@ my-app/
 | shared tooling        | in the catalog, read as `catalog:` by both packages: `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-config-prettier`, `globals`, `prettier`, `@types/node@24`, `vitest@5`, and the exact `typescript`                                                                                                                                                                                                                                                                                                                                                                     |
 | `api/package.json`    | `name: "api"`, `version: "0.0.0"`, `private`, `type: "module"`, written by hand; dependencies: the Express, Express + Pino, Pino, Drizzle and Postgres docs' runtime packages; devDependencies: the Express, Pino, Drizzle and Drizzle + Postgres dev packages                                                                                                                                                                                                                                                                                                                  |
 | API scripts           | `dev` `node --env-file=../.env --import=tsx --watch src/server.ts` piped as Express + Pino says; `build` `tsc -p tsconfig.app.json`; `start` `node dist/server.js`; `typecheck` `tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json`; `lint` `eslint .`; `test` `vitest run --project unit`; `test:integration` `vitest run --project db --project api`; `format`, `format:check` Prettier over `.`; `db:generate`, `db:migrate` as the Drizzle doc says                                                                                                            |
-| API configs           | the tsconfigs, `eslint.config.js` and `vitest.config.ts` under Reference code; `drizzle.config.ts` from Drizzle + Postgres; `.prettierignore` `node_modules`, `dist`, `db/migrations`, `db/data`, as Prettier says for a package in a workspace                                                                                                                                                                                                                                                                                                                                 |
+| API configs           | the tsconfigs, `eslint.config.js` and `vitest.config.ts` under Reference code; `drizzle.config.ts` from Drizzle + Postgres; `.prettierignore` `node_modules`, `dist`, `db/migrations`, `db/data`, as Prettier says for a package in a workspace; ESLint refuses a private function or class beside a file's exports in `api/src/`, outside `server.ts` and the helpers                                                                                                                                                                                                          |
 | web package           | the Angular app blueprint's values with `<name>` = `web`, minus `packageManager` and the CLI's `prettier` and `typescript` entries (the catalog has them); the browser calls the API directly and Nginx proxies nothing                                                                                                                                                                                                                                                                                                                                                         |
 | e2e                   | `@playwright/test@1`; its Reference code below; web scripts `test:e2e` `playwright test`; `playwright.config.ts` is in the web's `tsconfig.node.json`; the web `typecheck` adds `&& tsc -p e2e/tsconfig.json --noEmit`; `angular.json`: an `e2e` build configuration (`optimization: false`, `extractLicenses: false`, `sourceMap: true`, `fileReplacements` to `src/environments/environment.e2e.ts`) and an `e2e` serve configuration on `web:build:e2e`; Playwright loads `playwright.config.ts` and `e2e/**` as CommonJS, where `import.meta` throws: use `__dirname` there |
 | `docker-compose.yml`  | the `db` service from Postgres + Docker Compose with `<owner>` = `api`, then `migrate`, `api` (Node + Docker Compose's, `build: { context: ., dockerfile: api/Dockerfile }`, ports `'${PORT:-3000}:3000'`) and `web` (Nginx + Docker Compose's, `dockerfile: web/Dockerfile`, ports `'${WEB_PORT:-4200}:80'`, depending on `api` healthy)                                                                                                                                                                                                                                       |
@@ -226,6 +226,22 @@ export default defineConfig([
     // Every handler is `async` for one shape, whether or not it awaits.
     files: ['**/*.controller.ts'],
     rules: { '@typescript-eslint/require-await': 'off' }
+  },
+  {
+    // A file is one unit: a step of it is written where it is used, and a concern of its own gets a file of its own.
+    // The helpers hold several functions by design, and server.ts is the script that starts everything.
+    files: ['src/**/*.ts'],
+    ignores: ['src/server.ts', '**/*.helper.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Program > FunctionDeclaration, Program > ClassDeclaration, Program > VariableDeclaration > VariableDeclarator > :matches(ArrowFunctionExpression, FunctionExpression)',
+          message: 'No private function or class beside the exports: write it where it is used, or give it a file of its own.'
+        }
+      ]
+    }
   },
   {
     // A describe holds every case for one module.
@@ -594,15 +610,15 @@ Drizzle + Postgres's reference code; `entity-seed.ts` (`day(n)`, a fixed UTC day
 inserting directly so tests control timestamps; `seedCanonical(db)`: `alpha` to `echo` on consecutive days, `charlie`
 with a `null` description).
 
-| Tier | Files                                                                   | Covers                                                                                                                                                             |
-| ---- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| unit | `unit/helpers/dao.helper.test.ts`                                       | every operator and kind through the SQL `PgDialect` renders, escaped LIKE patterns, empty `in`, nested `and`/`or`/`not`, the sort tie-breaker, `toPaginatedResult` |
-| unit | `unit/helpers/list-input.helper.test.ts`, `query-parser.helper.test.ts` | the builders' accepts and rejects against an ad-hoc config and their limits; first-value-wins, empty values dropped                                                |
-| unit | `unit/db/schemas/entity.schema.test.ts`                                 | the entity's own wiring: its columns, date coercion, its sort allowlist                                                                                            |
-| unit | `unit/controllers/*.test.ts`                                            | list decoding and every 400, 404 mapping, 201/204, an unexpected error forwarded; health `ok` and 503 with `cause`                                                 |
-| unit | `unit/middlewares/error.middleware.test.ts`                             | exposed 4xx at `warn`, hidden 500 at `error`, an unexposed http error hidden, headers already sent                                                                 |
-| DAO  | `db/entity.dao.test.ts`                                                 | every method's happy path and edges; `list` pagination, sort, each filter kind, combinations, hostile input as data                                                |
-| API  | `api/entity.api.test.ts`                                                | a real query string from seeded rows with the right totals, the CRUD round trip, malformed JSON 400, over 100 kB 413, unmatched path 404                           |
+| Tier | Files                                                                   | Covers                                                                                                                                                                 |
+| ---- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| unit | `unit/helpers/dao.helper.test.ts`                                       | every operator and kind through the SQL `PgDialect` renders, escaped LIKE patterns, empty `in`, nested `and`/`or`/`not`, the sort tie-breaker, `toPaginatedResult`     |
+| unit | `unit/helpers/list-input.helper.test.ts`, `query-parser.helper.test.ts` | the builders' accepts and rejects against an ad-hoc config and their limits; first-value-wins, empty values dropped; a query value as a number, a missing one left out |
+| unit | `unit/db/schemas/entity.schema.test.ts`                                 | the entity's own wiring: its columns, date coercion, its sort allowlist                                                                                                |
+| unit | `unit/controllers/*.test.ts`                                            | list decoding and every 400, 404 mapping, 201/204, an unexpected error forwarded; health `ok` and 503 with `cause`                                                     |
+| unit | `unit/middlewares/error.middleware.test.ts`                             | exposed 4xx at `warn`, hidden 500 at `error`, an unexposed http error hidden, headers already sent                                                                     |
+| DAO  | `db/entity.dao.test.ts`                                                 | every method's happy path and edges; `list` pagination, sort, each filter kind, combinations, hostile input as data                                                    |
+| API  | `api/entity.api.test.ts`                                                | a real query string from seeded rows with the right totals, the CRUD round trip, malformed JSON 400, over 100 kB 413, unmatched path 404                               |
 
 ### Web
 
@@ -706,6 +722,12 @@ differences:
 | `.env` / `.env.example` | the single env file, feeding Compose and both packages; only `.env.example` is committed |
 | `web/e2e/`              | the Playwright suite: `pages/`, the global setup and teardown, `utils/{env,api}.ts`      |
 | `web/src/environments/` | the API base URL per build: production, development and e2e                              |
+
+### Lint
+
+- **No private function or class beside a file's exports in `api/src/`** (`no-restricted-syntax`): a step is written where it is
+  used, and a concern of its own gets a file of its own, a helper, a middleware or a model. The helpers hold several
+  functions by design, and `server.ts` is the script that starts everything, so both are exempt.
 
 ### Commands
 

@@ -37,8 +37,9 @@ call the data layer, and one error shape.
   skeleton even when nothing is awaited. Each validates every input inline with zod `safeParse` and throws
   `createError(400, …, { expose: true, cause: z.flattenError(error) })` on failure, calls a DAO through
   `req.app.locals.context`, and shapes the response. No `parseOr400` helpers: a handler shows every error it can
-  produce. A file-private function for a repeated conversion (a query string to a number) keeps a list handler under
-  the complexity limit and is fine; one that throws HTTP errors is not.
+  produce. A controller file holds its handlers and no function beside them: a repeated conversion (a query string to a
+  number) is a function of a helper in `helpers/`, which also keeps a list handler under the complexity limit, and no
+  helper throws an HTTP error.
 - **Errors leave a controller only through `next(err)`**, and `errorHandler` shapes every response as
   `{ status: 'error', message }`: the error's own message for an `http-errors` error created with `expose: true`,
   `Internal Server Error` for anything else, and hands on to Express's `next` when the headers already went out.
