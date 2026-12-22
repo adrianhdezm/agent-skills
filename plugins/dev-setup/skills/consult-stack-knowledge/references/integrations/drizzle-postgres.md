@@ -253,7 +253,7 @@ export const updateEntityInputSchema = createUpdateSchema(entity, {
   .pick({ name: true, description: true })
   .extend({ id: z.uuid('id must be a valid UUID') })
   .strict()
-  .refine((input) => Object.keys(input).some((key) => key !== 'id'), { message: 'at least one field is required' });
+  .refine((input) => Object.keys(input).some((key) => key !== 'id'), { error: 'at least one field is required' });
 
 export const entityFilterInputSchema = createFilterInputSchema({
   id: idFilterInputSchema,
