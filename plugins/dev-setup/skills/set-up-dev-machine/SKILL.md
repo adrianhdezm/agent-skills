@@ -104,6 +104,8 @@ Keep going while the next step needs nothing from the user. Stop only for a logi
 - `git checkout .` / `git checkout -- .`
 - `git restore .` / `git restore -- .`
 
+Options of git itself do not hide a command: `git -C <folder> branch -D x` and `git --no-pager clean -f` are blocked too.
+
 A plain `git push` is allowed, and so are `git push -u`, `--tags`, `--dry-run` and `--delete`. Force-pushes and hard
 resets are blocked through an alias or wrapper too (`g push --force`, `hub push -f`), since those are the least
 recoverable.

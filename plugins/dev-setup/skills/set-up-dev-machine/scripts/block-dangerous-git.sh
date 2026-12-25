@@ -17,7 +17,14 @@ cmd=$(echo "$input" | jq -r '.tool_input.command // empty')
 # *mentioning* a dangerous command doesn't trip the hook:
 #   git commit -m "document the reset --hard rule"   -> allowed
 #   grep -rn "git push" plugins/                     -> allowed
-scan=$(echo "$cmd" | sed "s/'[^']*'//g; s/\"[^\"]*\"//g")
+# A quoted string leaves a Q behind, so that an option whose value was quoted,
+# as in `git -C "my repo" branch -D x`, still has a value to be skipped below.
+scan=$(echo "$cmd" | sed "s/'[^']*'/Q/g; s/\"[^\"]*\"/Q/g")
+
+# Drop git's global options, so that `git -C <folder> branch -D x` is matched
+# as `git branch -D x`. The first group are those that take a separate value.
+value='([^[:space:]\\$]|\\.|\$\([^)]*\)|\$)+'
+scan=$(echo "$scan" | sed -E "s/[[:space:]]+/ /g; s/(^|[^[:alnum:]_.-])git(( (-C|-c|--git-dir|--work-tree|--namespace|--config-env) $value)|( -[^ ]+))+/\1git/g")
 
 DANGEROUS_PATTERNS=(
   "push .*--force"    # --force and --force-with-lease, in any argument position
